@@ -1,0 +1,125 @@
+services:
+
+  wordpress:
+    image: wordpress
+    restart: always
+    environment:
+      WORDPRESS_DB_HOST: db01
+      WORDPRESS_DB_USER: ${MYSQL_USER}
+      WORDPRESS_DB_PASSWORD: ${MYSQL_PASSWORD}
+      WORDPRESS_DB_NAME: ${MYSQL_DATABASE}
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', 'http://172.20.0.92/wordpress');
+        define('WP_SITEURL', 'http://172.20.0.92/wordpress');
+    volumes:
+      - wordpress01:/var/www/html
+    depends_on:
+      - db01
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: lamp_pma
+    restart: always
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_ARBITRARY: 1
+    depends_on:
+      - db01
+      - db02
+      - db03
+
+
+  nginx:
+    image: nginx:latest
+    container_name: lamp_nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - ./nginx/openclaw.crt:/etc/nginx/certs/openwebui.crt
+      - ./nginx/openclaw.key:/etc/nginx/certs/openwebui.key
+    depends_on:
+      - phpmyadmin
+
+
+  db01:
+    image: adelsadek95/galera-vrrp:1.0
+    container_name: db01
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      WSREP_NODE_ADDRESS: db01
+      VRRP_ROLE: MASTER
+      VRRP_INTERFACE: eth0
+      VRRP_VIRTUAL_IP: 172.18.0.100
+      VRRP_ROUTER_ID: 1
+      VRRP_PRIORITY: 100
+    cap_add:
+      - NET_ADMIN
+      - NET_BROADCAST
+      - NET_RAW
+    volumes:
+      - db_data_01:/var/lib/mysql
+
+  db02:
+    image: adelsadek95/galera-vrrp:1.0
+    container_name: db02
+    restart: always
+    environment:
+      BOOTSTRAP: "0"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      WSREP_NODE_ADDRESS: db02
+      WSREP_JOIN: db01,db03
+      VRRP_ROLE: BACKUP
+      VRRP_INTERFACE: eth0
+      VRRP_VIRTUAL_IP: 172.18.0.100
+      VRRP_ROUTER_ID: 1
+      VRRP_PRIORITY: 90
+    cap_add:
+      - NET_ADMIN
+      - NET_BROADCAST
+      - NET_RAW
+    depends_on:
+      - db01
+    volumes:
+      - db_data_02:/var/lib/mysql
+
+  db03:
+    image: adelsadek95/galera-vrrp:1.0
+    container_name: db03
+    restart: always
+    environment:
+      BOOTSTRAP: "0"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      WSREP_NODE_ADDRESS: db03
+      WSREP_JOIN: db02,db01
+      VRRP_ROLE: BACKUP
+      VRRP_INTERFACE: eth0
+      VRRP_VIRTUAL_IP: 172.18.0.100
+      VRRP_ROUTER_ID: 1
+      VRRP_PRIORITY: 80
+    cap_add:
+      - NET_ADMIN
+      - NET_BROADCAST
+      - NET_RAW
+    depends_on:
+      - db01
+    volumes:
+      - db_data_03:/var/lib/mysql
+
+volumes:
+  db_data_01:
+  db_data_02:
+  db_data_03:
+  wordpress01:
